@@ -53,13 +53,18 @@ email connector, and name the ones that would work.
 ## Step 0: Preflight
 
 Call `get_me` once. It returns the connection's `user` (the attorney whose time this is),
-the `firm`, and the granted `authorizations` as `action:resource` scopes.
+the `firm`, the granted `authorizations` as `action:resource` scopes, and `aiAccess`: the
+person's AI access `level` and the data their LeanLaw permissions keep from the connection
+(`withheld`).
 
 - Needs `read:time-entries`, `read:matters` and `read:clients`. If any is missing, name it
   and stop.
-- `create:time-entries` is what lets the skill create the approved entries. Without it, run
-  the review anyway and hand back the proposals for the attorney to enter in
-  [LeanLaw](https://myleanlaw.co). Say which permission would let it create them directly.
+- Creating the approved entries needs `create:time-entries` in `authorizations`, an
+  `aiAccess.level` of `change`, and `ownTime` absent from `aiAccess.withheld`. If any is
+  missing, run the review anyway and hand back the proposals for the attorney to enter in
+  [LeanLaw](https://myleanlaw.co). Say what would let it create them directly: AI access of
+  Read and change, which a firm administrator sets in Settings → AI Agent Access → People
+  Access, or a LeanLaw role that lets them record their own time.
 - Every entry is created for the `get_me` user. This skill never logs time for anyone else,
   even when the connection could.
 

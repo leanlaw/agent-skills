@@ -36,7 +36,7 @@ its own prefix, which differs per install, so match on the suffix.
 
 **Use `summarize_time_entries` for every total.** It takes up to 20 labelled date ranges in
 one call and returns, per range, the entry count and hours split into billable,
-non-billable and fixed fee, plus `billableAmount` when the connection has the rates scope.
+non-billable and fixed fee, plus `billableAmount` unless rates are withheld (Step 0).
 Pass `allUsers: true` and it returns the same breakdown per user, so one call covers the
 whole roster for every period in the report. Pass `groupBy` and it breaks each range down
 by user and matter server-side, which is where the top five matters come from (Step 4).
@@ -51,13 +51,21 @@ month to date (Step 4), and one ungrouped call for the monthly rows and the pace
 
 ## Step 0: Preflight
 
-Call `get_me` once. It returns the connection's `user`, its `firm` and its granted
-`authorizations` as `action:resource` scopes.
+Call `get_me` once. It returns the connection's `user`, its `firm`, its granted
+`authorizations` as `action:resource` scopes, and `aiAccess`: the person's AI access
+`level`, whether this connection may send email (`sendAllowed`), and `withheld`, the data
+the person's LeanLaw permissions keep from the connection.
 
 - Needs `read:time-entries` and `read:users`. If either is missing, name it and stop.
-- `read:rates` is what populates `billableAmount`. Without it, build the report on hours
-  alone, drop the value columns, and say so at the top rather than showing zeros —
-  `billableAmount` comes back as `0`, which is not the same as no revenue.
+- **`timeEntryRates` in `withheld`:** the person's role doesn't have View Rates on time
+  entries, so `billableAmount` is left out of every summary. Build the report on hours
+  alone, drop the value columns, and say so at the top. Never show a missing amount as `0`;
+  that reads as no revenue.
+- **`othersTime` in `withheld`:** the person's role doesn't have Time for Others, so the
+  connector refuses `allUsers: true` and any other person's `userId`. Build the report for
+  the `get_me` user only, passing neither, and send it only to them. Say at the top that a
+  report for other timekeepers needs someone whose role has Time for Others, or a firm
+  administrator to turn it on for this person's role. Skip recipient question 1 in Step 1.
 
 ## Step 1: Setup questions
 
@@ -202,7 +210,7 @@ others invites exactly the arithmetic question the report should answer.
 ## Step 3: The year-to-date totals, in one call
 
 Build the ranges and make a single `summarize_time_entries` call with `allUsers: true`
-(or `userId` for one person), without `groupBy`. These ranges need no matter breakdown,
+(or `userId` for one person, or neither for the `get_me` user), without `groupBy`. These ranges need no matter breakdown,
 and grouping twelve months by matter would only add size:
 
 | Label | Range |
@@ -239,7 +247,7 @@ user and then by matter:
 }
 ```
 
-For one person, pass `userId` instead of `allUsers`. Leave the month-to-date range out if the
+For one person, pass `userId` instead of `allUsers`; for the `get_me` user, pass neither. Leave the month-to-date range out if the
 report is week only.
 
 - **`sort: "billableHours"` is required.** The default ranks by total hours, which lets a
@@ -382,14 +390,15 @@ day**, with no more than **50 emails to one person a day** (both reset at midnig
 but a run that is retried over and over won't. If it returns a limit error, stop and report
 it rather than switching channels.
 
-**If `send_report_email` isn't in the tool list**, the connection hasn't been allowed to send
-email. Two things fix it:
+**If `send_report_email` isn't in the tool list, or `aiAccess.sendAllowed` is `false`**, the
+connection hasn't been allowed to send email. Two things fix it:
 
-1. **A firm admin turns it on.** In LeanLaw, go to Settings → Agent Access, open the agent's
-   Permissions, and tick **Sending email**. That also allows seeing the firm's people,
-   which the tool needs.
+1. **A firm administrator turns it on.** In LeanLaw, go to Settings → AI Agent Access, open the
+   agent's Permissions, and under **Send email** tick "Email reports to people in your firm".
 2. **The person running the report reconnects** the LeanLaw connector and approves
    "Email reports to people in your firm".
+
+Sending works at either AI access level, Read or Read and change.
 
 It also refuses to send over an API-key connection; it has to be a signed-in LeanLaw user.
 Say this plainly, and recommend doing it before the first scheduled run. Then use a
@@ -494,8 +503,9 @@ Say so rather than approximating:
   firm only. Reaching anyone else needs the firm's own email connector (Step 7).
 - **Create or edit a custom field.** It reads them. Adding a "Receives Weekly Time Report"
   field, or filling in a target for someone who has none, is done in LeanLaw.
-- **Report on people the connection can't see.** A roster-wide run needs a connection with
-  firm-wide read access. A single attorney's connection can only report on that attorney.
+- **Report on people the connection can't see.** A roster-wide run needs a person whose
+  LeanLaw role has Time for Others. Without it, the report covers only the person running
+  it (Step 0).
 - **AR, collections or realization.** Out of scope. Billed and collected figures live in
   LeanLaw's receivables reports and the firm's accounting system.
 - **Compensation or origination splits.** A different question and a different skill.

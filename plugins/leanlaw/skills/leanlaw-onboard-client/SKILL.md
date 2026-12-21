@@ -66,12 +66,23 @@ If the LeanLaw connector isn't available, say so and stop.
 
 Run these together, once, before reading the letter:
 
-- `get_me` — the user and firm the connection acts as, and its granted scopes. The run needs to
-  read users, clients and matters (which includes `check_conflicts`), and to create clients,
-  matters and fixed fees. If a create
-  scope is missing, name it and say the run can still do the extraction and the conflict
-  pre-check, but a firm admin must grant the scope (Settings → Agent Access in LeanLaw) and the
-  user must reconnect before anything can be created.
+- `get_me` — the user and firm the connection acts as, its granted scopes, and `aiAccess`. The
+  run needs to read users, clients and matters (which includes `check_conflicts`), and to create
+  clients, matters and fixed fees. Creating is blocked when a create scope is missing, when
+  `aiAccess.level` is `read`, or when `aiAccess.withheld` lists `clientAndMatterChanges` or
+  `fixedFeeChanges`. Name what blocks it and say the run can still do the extraction and the
+  conflict pre-check, but nothing can be created until it's fixed:
+  - a missing scope: a firm administrator allows it for the agent (Settings → AI Agent Access
+    in LeanLaw) and the user reconnects;
+  - AI access of Read: a firm administrator changes it to Read and change (Settings → AI Agent Access →
+    People Access);
+  - a withheld change: the user's LeanLaw role doesn't let them add clients and matters, or
+    fixed fees, so someone whose role does should run it.
+
+  `billingInstructions` in `aiAccess.withheld` doesn't block the run, but the user's LeanLaw role
+  doesn't have View Billing Instructions, so `create_matter` refuses a matter sent with them. Say
+  so now: the matter can be created without the fee terms, and someone whose role has View Billing
+  Instructions must add them in LeanLaw. The user can also stop and have that person run it.
 - `list_users` — the roster, for resolving the responsible and originating attorney.
 - `list_practice_areas` — for the matter.
 
@@ -159,6 +170,9 @@ The **responsible attorney** (`responsibleId`, required) and the **originating a
 - **Billing instructions** — a short summary of the agreed fee terms, quoted from the letter:
   rates, caps, the contingency percentage, retainer and replenishment terms, invoice cadence.
   This keeps the agreed terms in front of whoever prepares the invoice. Show it in the read-back.
+  If `billingInstructions` is withheld (Step 0), still write the summary, but show it in full under
+  "Not done here" as a to-do instead of on the matter. For a contingency matter, point out that the
+  percentage won't be recorded anywhere in LeanLaw until someone adds it.
 
 ### The fee structure
 
@@ -215,7 +229,9 @@ Otherwise, in order, stopping at the first failure:
 
 1. `create_client`, unless the client exists. If it fails, report the error verbatim and stop.
    Don't retry with an altered name; that's how duplicate clients are made.
-2. `create_matter`. If the firm uses QuickBooks Online, this also creates the matter, and the
+2. `create_matter`, leaving out `billingInstructions` if they're withheld (Step 0). If the call is
+   refused because of them anyway, don't drop them and retry on your own: show the read-back again
+   with the fee terms as a to-do, and wait for a yes. If the firm uses QuickBooks Online, this also creates the matter, and the
    client if it isn't linked yet, in QuickBooks. A QuickBooks failure does not fail the matter, so
    if the response mentions one, the matter exists in LeanLaw and the QuickBooks side needs a look.
 3. `create_fixed_fee` for each installment, in date order.
@@ -230,7 +246,8 @@ Read back what was created rather than trusting the write responses: `get_matter
 matter, and `list_fixed_fees` filtered by its `matterId` for a fixed-fee matter. Then a short
 summary: client (new or existing), matter, billing type, attorneys, the fee schedule as created,
 the conflict pre-check outcome, and the to-dos for LeanLaw (rates, trust deposit, split
-origination, a QuickBooks check).
+origination, a QuickBooks check). If billing instructions were left out, put that to-do first, with
+the full text ready to paste into the matter.
 
 End with a link to the matter, so the user can check the real record:
 

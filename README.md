@@ -22,9 +22,12 @@ you approve. See [platform.leanlaw.co/agents](https://platform.leanlaw.co/agents
 - **Nothing is written without your confirmation.** Before a skill creates a client, a matter, a
   fixed fee or a time entry, it shows you exactly what it will create and waits for your yes.
 - **The connector's permissions still apply.** A skill can only do what you allowed when you
-  authorized the connector, and the connector acts as you, with your role in LeanLaw.
+  authorized the connector, and the connector acts as you, with your role in LeanLaw. Your firm
+  sets your AI access to Off, Read, or Read and change, and data your LeanLaw role doesn't show
+  you, such as rates or other people's time, is left out. Each skill checks this first and tells
+  you what it can still do.
 - **Skills say what they can't do.** When a task needs something the connector doesn't offer, such
-  as rate groups or trust deposits, the skill tells you to do it in
+  as trust deposits, the skill tells you to do it in
   [LeanLaw](https://myleanlaw.co) instead of guessing.
 
 ## Installing

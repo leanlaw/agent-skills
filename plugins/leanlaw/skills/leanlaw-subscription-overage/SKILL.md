@@ -1,7 +1,7 @@
 ---
 name: leanlaw-subscription-overage
 description: Bill a subscription client's hours beyond the month's included hours at each attorney's own rate, before the monthly invoice is drafted in LeanLaw. Reads the fee's included hours and each entry's saved hourly rate, asks the firm which hours count against the included hours (lowest rate first, or earliest first), previews the overage, and converts only the entries the user approves. Use whenever a firm bills a monthly fee that includes a set number of hours, or the user says "run month-end overage", "bill the overage", "hour bank", "included hours", "subscription overage", "who went over this month", "break out the overage before I bill", or is about to draft monthly invoices for subscription clients, even if they don't say "overage". Requires the LeanLaw connector.
-compatibility: LeanLaw MCP connector (read and update time entries, read fixed fees) with the rates permission. Best with the operator or accountant role.
+compatibility: LeanLaw MCP connector (read and update time entries, read fixed fees), for a person whose LeanLaw role has Time for Others and View Rates. AI access of Read and change applies the changes; at Read the skill previews only. Best with the operator or accountant role.
 ---
 
 # Bill monthly subscription overage at each attorney's rate
@@ -56,7 +56,7 @@ This job changes what clients are billed, so:
 
 - **Use each entry's `hourlyRate`** (the attorney's rate on this matter, saved on the entry) and `hourlyValue` (hours × `hourlyRate`). Every entry carries them, fixed-fee time included.
 - **Never read `rate` or `amount` on fixed-fee entries.** Those are what the client is charged for billable time, and fixed-fee entries don't have them.
-- **Permission:** the rate fields (`rate`, `amount`, `hourlyRate`, `hourlyValue`, and the fee's `limitRate`) are **omitted** when the connection lacks the rates permission, and **`null`** when it has the permission but nothing is stored.
+- **Permission:** the time-entry rate fields (`rate`, `amount`, `hourlyRate`, `hourlyValue`) are **omitted** when `get_me` lists `timeEntryRates` in `aiAccess.withheld`, and **`null`** when the person can see rates but nothing is stored. View Rates doesn't affect the fee's `limitRate`.
 - **The fee's `limitHours`** is the included hours. It is omitted when the fee has no limit.
 - **The fee's `limitRate`** is the rate LeanLaw uses for overage on its own, at drafting. Treat it as blank when it is absent, `null` or `0.00`.
 - `limitHours` and `limitRate` are read-only through the connector. They are set on the fee in LeanLaw.
@@ -65,8 +65,16 @@ This job changes what clients are billed, so:
 
 ### 1. Define: access, clients, period, included hours and the firm's overage order
 
-- **Check access first.** Call `get_me` and look at the granted scopes and the user's role.
-  - **No rates permission (`read:rates`): stop here, before anything else.** Explain plainly: without it the skill can't read anyone's hourly rate, so it can't put the time in order or price the overage. Ask the user to reconnect with the rates permission, or to have someone who has it run the job.
+- **Check access first.** Call `get_me` and read `aiAccess` and the user's role. `aiAccess.withheld` lists the data the person's LeanLaw permissions keep from the connection.
+  - **The skill needs both of these time entry permissions, and runs with neither missing.** If `aiAccess.withheld` lists either, stop here, before anything else:
+
+    | Withheld | Time Entry permission in LeanLaw | Why the job needs it |
+    |---|---|---|
+    | `timeEntryRates` | View Rates | Without it the connector leaves every hourly rate out, so the time can't be put in order or the overage priced. |
+    | `othersTime` | Time for Others | The fee's time belongs to several attorneys. Without it the connector only shows and changes the user's own entries. |
+
+    Name each missing permission by its label and say why the job needs it. Ask them to have a firm administrator turn it on for their role, or to have someone whose role has both run the job. Don't offer a partial run, and never ask the user for a table of rates.
+  - **`aiAccess.level` is `read`:** the skill can work out the overage and show the preview (steps 1 to 4), but can't change any entry. Say so before starting, stop after the preview, and say a firm administrator can change their AI access to Read and change in Settings → AI Agent Access → People Access.
   - **Role isn't `operator` or `accountant`:** say plainly that this connection sees only the user's own time across the firm, so the skill will look up who worked on each matter and list their time one person at a time. Then continue. For **every** `list_time_entries` call in this skill, including the checks in step 6:
     1. Find who has time: `summarize_time_entries({ matterId, allUsers: true, groupBy: [{ by: "user" }], ranges: [<the period, widened to cover the fee>] })`.
     2. List each of those people's time with `userId` added to the filter, and combine the results.
